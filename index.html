@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DCS ATTENDANCE MARKER</title>
+<style>
+:root{--green:#0b5d3b;--green2:#158a57;--green-dark:#063d26;--gold:#e6b325;--gold-soft:#fff6d6;--bg:#f4f6ef;--text:#1c2b22;--muted:#5b6b61;--line:#dde7dc;--bad:#c0392b;--blue:#2468c4;--blue-soft:#e4edfb}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+header.brand{background:linear-gradient(135deg,var(--green-dark),var(--green) 55%,#137a4d);color:#fff;text-align:center;padding:14px 16px 16px;border-bottom:5px solid var(--gold)}
+header.brand img{width:110px;display:block;margin:0 auto 6px;filter:drop-shadow(0 3px 6px rgba(0,0,0,.35))}
+header.brand h1{margin:2px 0;color:var(--gold);font-size:1.15rem;letter-spacing:.08em}
+header.brand .who{font-size:.85rem;opacity:.9}
+nav{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:12px 12px 0}
+main{max-width:1150px;margin:0 auto;padding:12px 14px 60px}
+.card{background:#fff;border-radius:14px;box-shadow:0 4px 14px rgba(11,93,59,.08);padding:16px;margin-bottom:14px}
+.card h2{color:var(--green-dark);font-size:1.05rem;margin:0 0 10px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px}
+label{font-size:.85rem;font-weight:600;display:flex;flex-direction:column;gap:4px}
+input,select,textarea{padding:9px 10px;border:2px solid #d6e5da;border-radius:10px;font:inherit;min-height:40px;background:#fff;color:var(--text)}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--green);outline-offset:1px}
+button{font:inherit;border:none;border-radius:10px;padding:10px 14px;cursor:pointer;font-weight:700}
+.btn{background:linear-gradient(135deg,var(--green),var(--green2));color:#fff;box-shadow:0 3px 8px rgba(11,93,59,.3)}
+.btn2{background:#fff;color:var(--green);border:2px solid #cfe3d5}
+.btn3{background:var(--bad);color:#fff}
+.btn-sm{padding:5px 10px;font-size:.85rem}
+button:disabled{opacity:.5;cursor:default}
+.muted{color:var(--muted);font-size:.9rem}
+.msg{color:var(--bad);font-size:.9rem;min-height:1.2em;margin:6px 0 0}
+.hidden{display:none!important}
+.navbtn[aria-current="page"]{background:linear-gradient(135deg,var(--green),var(--green2));color:#fff}
+.legend span{margin-right:12px;font-size:.88rem}
+.weekbox{border:2px solid var(--green);border-radius:14px;overflow-x:auto;margin-bottom:16px;background:#fff}
+.weekbox.sel{border-color:var(--gold);box-shadow:0 0 0 4px #fbe9a6}
+.wkbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;background:var(--green-dark);color:#fff}
+.wkbar strong{color:var(--gold)}
+table{border-collapse:collapse;width:100%;font-size:.9rem;min-width:720px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+th{background:#eaf4ed;color:var(--green-dark)}
+th.wk{background:var(--green);color:#fff;text-align:left}
+th.dstart,td.dstart{border-left:1.5px solid var(--text)}
+td.ma:not(.dstart),th.ma:not(.dstart){border-left:1px solid var(--line)}
+td.name{text-align:left;background:#f7fbf8}
+.half{width:100%;border:none;background:transparent;font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;font-size:1.05rem;padding:6px 0;border-radius:8px;cursor:pointer;color:#8a9a90}
+.half.present{background:#dcf3e4;color:#063d26}
+.half.absent{background:#fbe0dc;color:#a8321f}
+.half.late{background:#fff0cc;color:#8a4b00}
+.half.excused{background:var(--blue-soft);color:var(--blue)}
+.half.locked{outline:2px dashed #c77700;outline-offset:-3px}
+.half:disabled{cursor:not-allowed}
+.badge{padding:3px 10px;border-radius:999px;font-size:.8rem;font-weight:700;background:#d8f2e2;color:var(--green-dark)}
+.badge.lock{background:#fde3c0;color:#8a4b00}
+.tag{font-size:.75rem;background:var(--gold-soft);color:#6b4d00;padding:2px 8px;border-radius:999px}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--green-dark);color:#fff;padding:10px 14px;border-radius:8px;border-bottom:3px solid var(--gold);opacity:0;transition:opacity .2s;max-width:90%;z-index:9;pointer-events:none}
+.toast.show{opacity:1}
+.tablewrap{overflow-x:auto}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+pre{white-space:pre-wrap;word-break:break-word;font-size:.78rem;margin:0;max-width:420px}
+</style>
+</head>
+<body>
+
+<header class="brand">
+  <img src="logo.png" alt="Daylight Comprehensive School crest">
+  <h1>DCS ATTENDANCE MARKER</h1>
+  <div class="who" id="who"></div>
+</header>
+
+<section id="authView" class="hidden">
+  <main>
+    <div class="card" style="max-width:420px;margin:24px auto">
+      <h2 id="authTitle">Sign in</h2>
+      <form id="signInForm">
+        <div class="row" style="flex-direction:column;align-items:stretch">
+          <label>Email<input id="liEmail" type="email" required autocomplete="username"></label>
+          <label>Password<input id="liPass" type="password" required minlength="6" autocomplete="current-password"></label>
+          <button class="btn" type="submit">Sign in</button>
+        </div>
+      </form>
+      <form id="signUpForm" class="hidden">
+        <div class="row" style="flex-direction:column;align-items:stretch">
+          <label>Full name<input id="suName" required></label>
+          <label>Email<input id="suEmail" type="email" required autocomplete="email"></label>
+          <label>Password (at least 6 characters)<input id="suPass" type="password" required minlength="6" autocomplete="new-password"></label>
+          <button class="btn" type="submit">Create instructor account</button>
+        </div>
+      </form>
+      <p class="msg" id="authMsg"></p>
+      <p class="muted">New accounts are instructors. The administrator grants class access.</p>
+      <button class="btn2" id="toggleAuth">Need an account? Create one</button>
+    </div>
+  </main>
+</section>
+
+<section id="appView" class="hidden">
+  <nav id="nav"></nav>
+  <main id="main"></main>
+</section>
+
+<div class="toast" id="toast" role="status"></div><script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.0/+esm";
+
+// ---------- Connection ----------
+const SUPABASE_URL = "https://iidpssjgojndmyrewgfv.supabase.co";
+const SUPABASE_KEY = "sb_publishable_zfq74JKqjJJjAljxGF7M3Q_3pcLoK46";
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+// ---------- Constants and state ----------
+const LEVELS = ["Nursery 1","Nursery 2","Nursery 3","Basic 1","Basic 2","Basic 3","Basic 4","Basic 5","JSS 1","JSS 2","JSS 3","SS 1","SS 2","SS 3"];
+const DAYS = ["Mon","Tue","Wed","Thu","Fri"];
+const TERM_NAMES = ["1st Term","2nd Term","3rd Term"];
+const STATUS_ORDER = ["present","absent","late","excused"];
+const SYMBOL = { present: null, absent: "o", late: "-", excused: "x" };
+const PAGES = [
+  ["attendance","Attendance",false],
+  ["students","Students",true],
+  ["access","Class access",true],
+  ["users","Users & roles",true],
+  ["audit","Audit log",true]
+];
+
+let me = null;                 // signed-in profile {id, full_name, role}
+let classes = [];              // classes this user may see
+let profiles = [];             // instructors and admins (admin only)
+let students = [];             // students in the selected class
+let marks = new Map();         // "studentId|week|day|0|1" -> attendance row
+let submitted = new Set();     // weeks whose afternoons are submitted
+const ui = { page: "attendance", level: "", term: 1, session: "2026/2027" };
+
+// ---------- Helpers ----------
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.classList.remove("show"), 3200);
+}
+function weekLabel(w) {
+  const start = new Date(Date.UTC(2026, 8, 14 + (w - 1) * 7));
+  const end = new Date(start.getTime() + 4 * 86400000);
+  const f = d => String(d.getUTCDate()).padStart(2, "0") + "/" + String(d.getUTCMonth() + 1).padStart(2, "0");
+  return `Week ${w}: (${f(start)}-${f(end)}/${String(end.getUTCFullYear()).slice(2)})`;
+}
+function symbolFor(status, si) {
+  if (!status) return "·";
+  if (status === "present") return si === 0 ? "\\" : "/";
+  return SYMBOL[status];
+}
+const sortClasses = list => list.sort((a, b) => LEVELS.indexOf(a.id) - LEVELS.indexOf(b.id));
+const isAdmin = () => me && me.role === "admin";
+
+// ---------- Sign in and sign up ----------
+let signingUp = false;
+$("toggleAuth").onclick = () => {
+  signingUp = !signingUp;
+  $("signUpForm").classList.toggle("hidden", !signingUp);
+  $("signInForm").classList.toggle("hidden", signingUp);
+  $("authTitle").textContent = signingUp ? "Create account" : "Sign in";
+  $("toggleAuth").textContent = signingUp ? "Back to sign in" : "Need an account? Create one";
+  $("authMsg").textContent = "";
+};
+$("signInForm").onsubmit = async e => {
+  e.preventDefault();
+  const { error } = await sb.auth.signInWithPassword({ email: $("liEmail").value.trim(), password: $("liPass").value });
+  $("authMsg").textContent = error ? error.message : "";
+};
+$("signUpForm").onsubmit = async e => {
+  e.preventDefault();
+  const { error } = await sb.auth.signUp({
+    email: $("suEmail").value.trim(),
+    password: $("suPass").value,
+    options: { data: { full_name: $("suName").value.trim() } }
+  });
+  $("authMsg").textContent = error ? error.message
+    : "Account created. If email confirmation is on, confirm your email first, then sign in. The administrator will assign your classes.";
+};
+
+sb.auth.onAuthStateChange((_event, session) => {
+  // Defer so no database call runs inside the auth callback
+  setTimeout(() => session ? loadMe(session.user.id) : showAuth(), 0);
+});
+
+function showAuth() {
+  me = null;
+  $("who").textContent = "";
+  $("appView").classList.add("hidden");
+  $("authView").classList.remove("hidden");
+}
+
+async function loadMe(uid) {
+  const { data, error } = await sb.from("profiles").select("id, full_name, role").eq("id", uid).single();
+  if (error || !data) {
+    $("authMsg").textContent = "No profile was found for this account. Ask the administrator.";
+    await sb.auth.signOut();
+    return;
+  }
+  me = data;
+  $("who").textContent = `${me.full_name} · ${isAdmin() ? "Administrator" : "Instructor"}`;
+  $("authView").classList.add("hidden");
+  $("appView").classList.remove("hidden");
+  buildNav();
+  await loadClasses();
+  if (isAdmin()) await loadProfiles();
+  go(ui.page);
+}
+
+function buildNav() {
+  const items = PAGES.filter(p => !p[2] || isAdmin())
+    .map(([k, label]) => `<button class="btn2 navbtn" data-p="${k}">${label}</button>`).join("");
+  $("nav").innerHTML = items + `<button class="btn2" id="signOutBtn">Sign out</button>`;
+  $("nav").querySelectorAll("[data-p]").forEach(b => b.onclick = () => go(b.dataset.p));
+  $("signOutBtn").onclick = () => sb.auth.signOut();
+}
+
+function go(page) {
+  ui.page = page;
+  $("nav").querySelectorAll("[data-p]").forEach(b => b.setAttribute("aria-current", String(b.dataset.p === page)));
+  const pages = { attendance: pageAttendance, students: pageStudents, access: pageAccess, users: pageUsers, audit: pageAudit };
+  (pages[page] || pageAttendance)();
+}
+
+async function loadClasses() {
+  const { data } = await sb.from("classes").select("id, level_group");
+  classes = sortClasses(data || []);
+  if (!classes.find(c => c.id === ui.level)) ui.level = classes.length ? classes[0].id : "";
+}
+async function loadProfiles() {
+  const { data } = await sb.from("profiles").select("id, full_name, role").order("full_name");
+  profiles = data || [];
+}// ---------- Attendance ----------
+async function loadClassWeek() {
+  const { data: st } = await sb.from("students").select("id, full_name, admission_no, class_id")
+    .eq("class_id", ui.level).order("full_name");
+  students = st || [];
+  marks = new Map();
+  const { data: sub } = await sb.from("afternoon_submissions").select("week")
+    .eq("class_id", ui.level).eq("term", ui.term).eq("academic_session", ui.session);
+  submitted = new Set((sub || []).map(r => r.week));
+  const ids = students.map(s => s.id);
+  if (ids.length) {
+    const { data: rows } = await sb.from("attendance").select("*")
+      .in("student_id", ids).eq("term", ui.term).eq("academic_session", ui.session);
+    (rows || []).forEach(r => marks.set(`${r.student_id}|${r.week}|${r.day}|${r.session === "Afternoon" ? 1 : 0}`, r));
+  }
+}
+
+async function pageAttendance() {
+  if (!classes.length) {
+    $("main").innerHTML = `<div class="card">No classes are assigned to your account yet. Ask the administrator to grant class access.</div>`;
+    return;
+  }
+  $("main").innerHTML = `
+    <div class="card">
+      <div class="row">
+        <label>Class<select id="aClass">${classes.map(c => `<option value="${esc(c.id)}" ${c.id === ui.level ? "selected" : ""}>${esc(c.id)}</option>`).join("")}</select></label>
+        <label>Term<select id="aTerm">${TERM_NAMES.map((t, i) => `<option value="${i + 1}" ${i + 1 === ui.term ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+        <label>Academic session<input id="aSess" value="${esc(ui.session)}" maxlength="9" placeholder="2026/2027"></label>
+      </div>
+      <p class="muted" style="margin:0 0 10px">Tap a cell to cycle its status. Afternoon marks are locked once the instructor submits the week. Only the administrator can correct them.</p>
+      <div class="legend">
+        <span><b>\\</b> morning present</span><span><b>/</b> afternoon present</span>
+        <span><b>o</b> absent</span><span><b>-</b> late</span><span><b>x</b> excused</span>
+      </div>
+    </div>
+    <div id="grid"></div>`;
+  $("aClass").onchange = async e => { ui.level = e.target.value; await refreshGrid(); };
+  $("aTerm").onchange = async e => { ui.term = +e.target.value; await refreshGrid(); };
+  $("aSess").onchange = async e => {
+    const v = e.target.value.trim();
+    if (!/^\d{4}\/\d{4}$/.test(v)) { toast("Use the format 2026/2027."); return; }
+    ui.session = v;
+    await refreshGrid();
+  };
+  await refreshGrid();
+}
+
+async function refreshGrid() {
+  await loadClassWeek();
+  drawGrid();
+}
+
+function drawGrid() {
+  const host = $("grid");
+  if (!host) return;
+  if (!students.length) {
+    host.innerHTML = `<div class="card"><p class="muted">No students in ${esc(ui.level)} yet.${isAdmin() ? " Add them in the Students page." : ""}</p></div>`;
+    return;
+  }
+  host.innerHTML = "";
+  for (let w = 1; w <= 14; w++) {
+    const isSubmitted = submitted.has(w);
+    const box = document.createElement("div");
+    box.className = "weekbox";
+    let attended = 0, denom = 0;
+    const rows = students.map(s => {
+      let cells = "";
+      for (let d = 0; d < 5; d++) for (let si = 0; si < 2; si++) {
+        const row = marks.get(`${s.id}|${w}|${d}|${si}`);
+        const status = row?.status;
+        if (status) { if (status === "present" || status === "late") attended++; if (status !== "excused") denom++; }
+        const lockedCell = si === 1 && isSubmitted;
+        const disabled = lockedCell && !isAdmin();
+        cells += `<td class="ma${si === 0 ? " dstart" : ""}"><button class="half ${status || ""}${lockedCell ? " locked" : ""}"
+          data-sid="${s.id}" data-w="${w}" data-d="${d}" data-si="${si}" ${disabled ? "disabled" : ""}
+          title="${esc(s.full_name)}, ${DAYS[d]} ${si ? "afternoon" : "morning"}${lockedCell ? " (locked)" : ""}">${symbolFor(status, si)}</button></td>`;
+      }
+      return `<tr><td class="name"><div>${esc(s.full_name)}</div><div class="muted">${esc(s.admission_no)}</div></td>${cells}</tr>`;
+    }).join("");
+    const pct = denom ? Math.round((attended / denom) * 100) + "%" : "–";
+    const actions = [];
+    if (!isSubmitted) actions.push(`<button class="btn btn-sm" data-submit="${w}">Submit afternoons (lock)</button>`);
+    if (isSubmitted && isAdmin()) actions.push(`<button class="btn3 btn-sm" data-unlock="${w}">Unlock afternoons (admin)</button>`);
+    box.innerHTML = `
+      <div class="wkbar">
+        <strong>${esc(weekLabel(w))}</strong>
+        ${isSubmitted ? `<span class="badge lock">Afternoons submitted</span>` : `<span class="badge">Open</span>`}
+        <span style="flex:1"></span>${actions.join(" ")}
+      </div>
+      <table>
+        <thead>
+          <tr><th class="wk" rowspan="2">Student</th>
+            ${DAYS.map(d => `<th class="dstart" colspan="2">${d.toUpperCase()}</th>`).join("")}
+            <th class="dstart" rowspan="2">Week %</th></tr>
+          <tr>${DAYS.map(() => `<th class="ma dstart">M</th><th class="ma">A</th>`).join("")}</tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+    host.appendChild(box);
+  }
+  host.onclick = onGridClick;
+}
+
+async function onGridClick(e) {
+  const cell = e.target.closest("button");
+  if (!cell) return;
+  if (cell.dataset.submit) return submitAfternoons(+cell.dataset.submit);
+  if (cell.dataset.unlock) return unlockAfternoons(+cell.dataset.unlock);
+  if (!cell.dataset.sid) return;
+  const sid = cell.dataset.sid, w = +cell.dataset.w, d = +cell.dataset.d, si = +cell.dataset.si;
+  const row = marks.get(`${sid}|${w}|${d}|${si}`);
+  if (row?.locked && !isAdmin()) { toast("Locked. Only the administrator can change a submitted afternoon."); return; }
+  const cur = row?.status;
+  const next = STATUS_ORDER[(STATUS_ORDER.indexOf(cur) + 1) % STATUS_ORDER.length];
+  const { error } = await sb.from("attendance").upsert({
+    student_id: sid, term: ui.term, academic_session: ui.session, week: w, day: d,
+    session: si ? "Afternoon" : "Morning", status: next, marked_by: me.id, locked: row?.locked ?? false
+  }, { onConflict: "student_id,term,academic_session,week,day,session" });
+  if (error) { toast(error.message); return; }
+  await refreshGrid();
+}
+
+async function submitAfternoons(w) {
+  if (!confirm(`Submit the afternoons for ${weekLabel(w)}? After this, only the administrator can change them.`)) return;
+  const ids = students.map(s => s.id);
+  const { error: lockErr } = await sb.from("attendance").update({ locked: true }).in("student_id", ids)
+    .eq("term", ui.term).eq("academic_session", ui.session).eq("week", w).eq("session", "Afternoon");
+  if (lockErr) { toast(lockErr.message); return; }
+  const { error } = await sb.from("afternoon_submissions").insert({
+    class_id: ui.level, term: ui.term, academic_session: ui.session, week: w, submitted_by: me.id
+  });
+  if (error) { toast(error.message); return; }
+  toast(`Afternoons for week ${w} submitted and locked.`);
+  await refreshGrid();
+}
+
+async function unlockAfternoons(w) {
+  if (!confirm(`Unlock the afternoons for week ${w}? Instructors will be able to change them again.`)) return;
+  const ids = students.map(s => s.id);
+  await sb.from("afternoon_submissions").delete().eq("class_id", ui.level)
+    .eq("term", ui.term).eq("academic_session", ui.session).eq("week", w);
+  const { error } = await sb.from("attendance").update({ locked: false }).in("student_id", ids)
+    .eq("term", ui.term).eq("academic_session", ui.session).eq("week", w).eq("session", "Afternoon");
+  if (error) { toast(error.message); return; }
+  toast(`Afternoons for week ${w} unlocked.`);
+  await refreshGrid();
+}// ---------- Students (admin) ----------
+let editingStudent = null;
+async function pageStudents() {
+  const { data: list } = await sb.from("students").select("*").order("full_name");
+  const rows = (list || []).map(s => `
+    <tr>
+      <td style="text-align:left">${esc(s.full_name)}</td>
+      <td>${esc(s.admission_no)}</td>
+      <td>${esc(s.class_id)}</td>
+      <td>${esc(s.gender || "")}</td>
+      <td style="text-align:left">${esc(s.remark || "")}</td>
+      <td><button class="btn2 btn-sm" data-edit="${s.id}">Edit</button>
+          <button class="btn3 btn-sm" data-del="${s.id}">Delete</button></td>
+    </tr>`).join("");
+  const ed = editingStudent ? (list || []).find(s => s.id === editingStudent) : null;
+  $("main").innerHTML = `
+    <div class="card">
+      <h2>${ed ? "Edit student" : "Register a student"}</h2>
+      <form id="stForm" class="grid2">
+        <label>Full name *<input id="stName" required value="${esc(ed?.full_name)}"></label>
+        <label>Admission No *<input id="stAdm" required value="${esc(ed?.admission_no)}" placeholder="DCS/2026/001"></label>
+        <label>Class *<select id="stClass" required>${classes.map(c => `<option ${c.id === (ed?.class_id || ui.level) ? "selected" : ""}>${esc(c.id)}</option>`).join("")}</select></label>
+        <label>Gender<select id="stGender"><option value="">–</option>
+          <option ${ed?.gender === "Female" ? "selected" : ""}>Female</option><option ${ed?.gender === "Male" ? "selected" : ""}>Male</option></select></label>
+        <label>Date of admission<input id="stDate" type="date" value="${esc(ed?.admitted_on)}"></label>
+        <label style="grid-column:1/-1">Remark<input id="stRemark" value="${esc(ed?.remark)}"></label>
+        <div class="row" style="grid-column:1/-1">
+          <button class="btn" type="submit">${ed ? "Save changes" : "Register student"}</button>
+          ${ed ? `<button class="btn2" type="button" id="stCancel">Cancel</button>` : ""}
+        </div>
+      </form>
+      <p class="msg" id="stMsg"></p>
+    </div>
+    <div class="card"><h2>All students (${(list || []).length})</h2>
+      <div class="tablewrap"><table>
+        <thead><tr><th style="text-align:left">Name</th><th>Admission No</th><th>Class</th><th>Gender</th><th style="text-align:left">Remark</th><th></th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="6" class="muted">No students yet.</td></tr>`}</tbody>
+      </table></div>
+    </div>`;
+
+  $("stForm").onsubmit = async e => {
+    e.preventDefault();
+    const payload = {
+      full_name: $("stName").value.trim(),
+      admission_no: $("stAdm").value.trim().toUpperCase(),
+      class_id: $("stClass").value,
+      gender: $("stGender").value || null,
+      admitted_on: $("stDate").value || null,
+      remark: $("stRemark").value.trim() || null
+    };
+    const res = editingStudent
+      ? await sb.from("students").update(payload).eq("id", editingStudent)
+      : await sb.from("students").insert(payload);
+    if (res.error) { $("stMsg").textContent = res.error.message; return; }
+    editingStudent = null;
+    toast("Student saved.");
+    pageStudents();
+  };
+  if ($("stCancel")) $("stCancel").onclick = () => { editingStudent = null; pageStudents(); };
+  $("main").querySelectorAll("[data-edit]").forEach(b => b.onclick = () => { editingStudent = b.dataset.edit; pageStudents(); window.scrollTo(0, 0); });
+  $("main").querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+    if (!confirm("Delete this student and all their attendance records? This is logged.")) return;
+    const { error } = await sb.from("students").delete().eq("id", b.dataset.del);
+    if (error) toast(error.message); else { toast("Student deleted."); pageStudents(); }
+  });
+}
+
+// ---------- Class access (admin) ----------
+async function pageAccess() {
+  const { data: links } = await sb.from("instructor_classes").select("instructor_id, class_id");
+  const name = id => profiles.find(p => p.id === id)?.full_name || "Unknown";
+  const instructors = profiles.filter(p => p.role === "instructor");
+  const rows = (links || []).map(l => `
+    <tr><td style="text-align:left">${esc(name(l.instructor_id))}</td><td>${esc(l.class_id)}</td>
+    <td><button class="btn3 btn-sm" data-rm-i="${l.instructor_id}" data-rm-c="${esc(l.class_id)}">Remove</button></td></tr>`).join("");
+  $("main").innerHTML = `
+    <div class="card">
+      <h2>Give an instructor access to a class</h2>
+      <p class="muted">Instructors see only the classes listed here. Everyone else is hidden from them.</p>
+      <div class="row">
+        <label>Instructor<select id="acInst">${instructors.map(p => `<option value="${p.id}">${esc(p.full_name)}</option>`).join("") || `<option value="">No instructors yet</option>`}</select></label>
+        <label>Class<select id="acClass">${classes.map(c => `<option>${esc(c.id)}</option>`).join("")}</select></label>
+        <button class="btn" id="acAdd">Grant access</button>
+      </div>
+    </div>
+    <div class="card"><h2>Current access</h2>
+      <div class="tablewrap"><table>
+        <thead><tr><th style="text-align:left">Instructor</th><th>Class</th><th></th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="3" class="muted">No access granted yet.</td></tr>`}</tbody>
+      </table></div>
+    </div>`;
+  $("acAdd").onclick = async () => {
+    const instructor_id = $("acInst").value, class_id = $("acClass").value;
+    if (!instructor_id) { toast("Create an instructor account first."); return; }
+    const { error } = await sb.from("instructor_classes").insert({ instructor_id, class_id });
+    if (error) toast(error.message); else { toast("Access granted."); pageAccess(); }
+  };
+  $("main").querySelectorAll("[data-rm-i]").forEach(b => b.onclick = async () => {
+    const { error } = await sb.from("instructor_classes").delete()
+      .eq("instructor_id", b.dataset.rmI).eq("class_id", b.dataset.rmC);
+    if (error) toast(error.message); else { toast("Access removed."); pageAccess(); }
+  });
+}
+
+// ---------- Users and roles (admin) ----------
+async function pageUsers() {
+  await loadProfiles();
+  $("main").innerHTML = `
+    <div class="card"><h2>Users and roles</h2>
+      <p class="muted">New sign-ups are instructors. Change a role here to make someone an administrator.</p>
+      <div class="tablewrap"><table>
+        <thead><tr><th style="text-align:left">Name</th><th>Role</th><th></th></tr></thead>
+        <tbody>${profiles.map(p => `
+          <tr>
+            <td style="text-align:left">${esc(p.full_name)} ${p.id === me.id ? `<span class="tag">you</span>` : ""}</td>
+            <td><select data-role="${p.id}" ${p.id === me.id ? "disabled" : ""}>
+              <option value="instructor" ${p.role === "instructor" ? "selected" : ""}>Instructor</option>
+              <option value="admin" ${p.role === "admin" ? "selected" : ""}>Administrator</option></select></td>
+            <td><button class="btn2 btn-sm" data-save="${p.id}" ${p.id === me.id ? "disabled" : ""}>Save</button></td>
+          </tr>`).join("")}</tbody>
+      </table></div>
+    </div>`;
+  $("main").querySelectorAll("[data-save]").forEach(b => b.onclick = async () => {
+    const id = b.dataset.save;
+    const role = $("main").querySelector(`[data-role="${id}"]`).value;
+    const { error } = await sb.from("profiles").update({ role }).eq("id", id);
+    if (error) toast(error.message); else { toast("Role saved."); pageUsers(); }
+  });
+}
+
+// ---------- Audit log (admin) ----------
+async function pageAudit() {
+  const { data } = await sb.from("audit_log").select("*").order("changed_at", { ascending: false }).limit(100);
+  const who = id => profiles.find(p => p.id === id)?.full_name || (id ? id.slice(0, 8) : "system");
+  $("main").innerHTML = `
+    <div class="card"><h2>Audit log (latest 100 changes)</h2>
+      <div class="tablewrap"><table>
+        <thead><tr><th>When</th><th>Who</th><th>Table</th><th>Action</th><th style="text-align:left">Before / after</th></tr></thead>
+        <tbody>${(data || []).map(r => `
+          <tr>
+            <td>${esc(new Date(r.changed_at).toLocaleString())}</td>
+            <td>${esc(who(r.changed_by))}</td>
+            <td>${esc(r.table_name)}</td>
+            <td>${esc(r.action)}</td>
+            <td style="text-align:left"><pre>${esc(JSON.stringify({ before: r.old_row, after: r.new_row }))}</pre></td>
+          </tr>`).join("") || `<tr><td colspan="5" class="muted">No changes recorded yet.</td></tr>`}</tbody>
+      </table></div>
+    </div>`;
+}
+</script>
+</body>
+</html>
