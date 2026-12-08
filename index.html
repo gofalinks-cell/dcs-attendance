@@ -110,7 +110,7 @@ const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const LEVELS = ["Nursery 1","Nursery 2","Nursery 3","Basic 1","Basic 2","Basic 3","Basic 4","Basic 5","JSS 1","JSS 2","JSS 3","SS 1","SS 2","SS 3"];
 const DAYS = ["Mon","Tue","Wed","Thu","Fri"];
 const TERM_NAMES = ["1st Term","2nd Term","3rd Term"];
-const STATUS_ORDER = ["present","absent","late","excused"];
+const STATUS_ORDER = ["present","absent","late","excused","holiday","break"];
 const SYMBOL = { present: null, absent: "o", late: "-", excused: "x" };
 const PAGES = [
   ["attendance","Attendance",false],
@@ -294,28 +294,32 @@ function drawGrid() {
     const isSubmitted = submitted.has(w);
     const box = document.createElement("div");
     box.className = "weekbox";
-    let attended = 0, denom = 0;
+    let classAtt = 0, classDen = 0;
     const rows = students.map(s => {
-      let cells = "";
+      let cells = "", att = 0, den = 0;
       for (let d = 0; d < 5; d++) for (let si = 0; si < 2; si++) {
         const row = marks.get(`${s.id}|${w}|${d}|${si}`);
         const status = row?.status;
-        if (status) { if (status === "present" || status === "late") attended++; if (status !== "excused") denom++; }
+        if (status === "present" || status === "late") att++;
+        if (status === "present" || status === "late" || status === "absent") den++;
         const lockedCell = si === 1 && isSubmitted;
         const disabled = lockedCell && !isAdmin();
         cells += `<td class="ma${si === 0 ? " dstart" : ""}"><button class="half ${status || ""}${lockedCell ? " locked" : ""}"
           data-sid="${s.id}" data-w="${w}" data-d="${d}" data-si="${si}" ${disabled ? "disabled" : ""}
-          title="${esc(s.full_name)}, ${DAYS[d]} ${si ? "afternoon" : "morning"}${lockedCell ? " (locked)" : ""}">${symbolFor(status, si)}</button></td>`;
+          title="${esc(s.full_name)}, ${DAYS[d]} ${si ? "afternoon" : "morning"}${status ? " (" + status + ")" : ""}">${symbolFor(status, si)}</button></td>`;
       }
-      return `<tr><td class="name"><div>${esc(s.full_name)}</div><div class="muted">${esc(s.admission_no)}</div></td>${cells}</tr>`;
+      classAtt += att; classDen += den;
+      const p = den ? Math.round((att / den) * 100) + "%" : "–";
+      return `<tr><td class="name"><div>${esc(s.full_name)}</div><div class="muted">${esc(s.admission_no)}</div></td>${cells}<td class="dstart"><b>${p}</b></td></tr>`;
     }).join("");
-    const pct = denom ? Math.round((attended / denom) * 100) + "%" : "–";
+    const classPct = classDen ? Math.round((classAtt / classDen) * 100) + "%" : "–";
     const actions = [];
     if (!isSubmitted) actions.push(`<button class="btn btn-sm" data-submit="${w}">Submit afternoons (lock)</button>`);
     if (isSubmitted && isAdmin()) actions.push(`<button class="btn3 btn-sm" data-unlock="${w}">Unlock afternoons (admin)</button>`);
     box.innerHTML = `
       <div class="wkbar">
         <strong>${esc(weekLabel(w))}</strong>
+        <span class="badge">Class week: ${classPct}</span>
         ${isSubmitted ? `<span class="badge lock">Afternoons submitted</span>` : `<span class="badge">Open</span>`}
         <span style="flex:1"></span>${actions.join(" ")}
       </div>
