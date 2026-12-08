@@ -47,6 +47,8 @@ td.name{text-align:left;background:#f7fbf8}
 .half.absent{background:#fbe0dc;color:#a8321f}
 .half.late{background:#fff0cc;color:#8a4b00}
 .half.excused{background:var(--blue-soft);color:var(--blue)}
+  .half.holiday{background:#ece4fb;color:#5b2a9a}
+.half.break{background:#d7f4f1;color:#0f6b63}
 .half.locked{outline:2px dashed #c77700;outline-offset:-3px}
 .half:disabled{cursor:not-allowed}
 .badge{padding:3px 10px;border-radius:999px;font-size:.8rem;font-weight:700;background:#d8f2e2;color:var(--green-dark)}
@@ -111,7 +113,7 @@ const LEVELS = ["Nursery 1","Nursery 2","Nursery 3","Basic 1","Basic 2","Basic 3
 const DAYS = ["Mon","Tue","Wed","Thu","Fri"];
 const TERM_NAMES = ["1st Term","2nd Term","3rd Term"];
 const STATUS_ORDER = ["present","absent","late","excused","holiday","break"];
-const SYMBOL = { present: null, absent: "o", late: "-", excused: "x" };
+const SYMBOL = { absent: "o", late: "-", excused: "E", holiday: "H", break: "B" };
 const PAGES = [
   ["attendance","Attendance",false],
   ["students","Students",true],
