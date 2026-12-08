@@ -234,7 +234,7 @@ async function renderAnalytics() {
     <div class="card">
       <h2>Weekly totals ${view.classId ? "· " + esc(view.classId) : "· all classes"}</h2>
       <div class="tablewrap"><table>
-        <thead><tr><th style="text-align:left">Week</th><th>Marked</th><th>P</th><th>L</th><th>A</th><th>E</th><th>Holiday (x)</th><th>Break (~)</th><th>Attendance %</th><th>Afternoon submitted</th></tr></thead>
+        <thead><tr><th style="text-align:left">Week</th><th>Marked</th><th>P</th><th>L</th><th>A</th><th>E</th><th>Holiday (H)</th><th>Break (B)</th><th>Attendance %</th><th>Afternoon submitted</th></tr></thead>
         <tbody>${weekRows}</tbody>
       </table></div>
     </div>
