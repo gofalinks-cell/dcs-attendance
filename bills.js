@@ -628,4 +628,161 @@ async function reversePayment(id) {
   if (error) throw error;
   toast("Payment reversed.");
   return renderBills();
+}// ---------- Adjustments and staff roles (Phase 3, part 2) ----------
+const ROLES = ["admin", "bursar", "viewer", "parent", "instructor"];
+
+async function viewAdjustments() {
+  const [adjs, students, bills] = await Promise.all([
+    fetchAll((f, t) => sb.from("adjustments").select("id, bill_id, student_id, kind, amount, reason, status, created_at").order("created_at", { ascending: false }).range(f, t)),
+    fetchAll((f, t) => sb.from("students").select("id, full_name").range(f, t)),
+    fetchAll((f, t) => sb.from("bills").select("id, bill_no").range(f, t))
+  ]);
+  const kid = id => students.find(s => s.id === id)?.full_name || "";
+  const bn = id => bills.find(b => b.id === id)?.bill_no || "";
+  const pending = adjs.filter(a => a.status === "requested");
+  $("bBody").innerHTML = `
+    <div class="card">
+      <h2>Awaiting approval (${pending.length})</h2>
+      <p class="muted">Only the administrator can approve. Approved discounts reduce the bill straight away.</p>
+      <div class="tablewrap"><table>
+        <thead><tr><th style="text-align:left">Child</th><th style="text-align:left">Bill</th><th>Type</th><th>Amount</th><th style="text-align:left">Reason</th><th></th></tr></thead>
+        <tbody>${pending.map(a => `
+          <tr>
+            <td style="text-align:left">${esc(kid(a.student_id))}</td><td style="text-align:left">${esc(bn(a.bill_id))}</td>
+            <td>${esc(a.kind)}</td><td>${naira(a.amount)}</td><td style="text-align:left">${esc(a.reason)}</td>
+            <td style="white-space:nowrap">${isAdmin() ? `
+              <button class="btn btn-sm" data-act="decide-adj" data-id="${a.id}" data-val="approved">Approve</button>
+              <button class="btn3 btn-sm" data-act="decide-adj" data-id="${a.id}" data-val="rejected">Reject</button>` : `<span class="muted">pending</span>`}</td>
+          </tr>`).join("") || `<tr><td colspan="6" class="muted">Nothing waiting for approval.</td></tr>`}</tbody>
+      </table></div>
+    </div>
+    <div class="card">
+      <h2>All adjustments</h2>
+      <div class="tablewrap"><table>
+        <thead><tr><th style="text-align:left">Child</th><th style="text-align:left">Bill</th><th>Type</th><th>Amount</th><th>Status</th><th style="text-align:left">Reason</th></tr></thead>
+        <tbody>${adjs.map(a => `
+          <tr><td style="text-align:left">${esc(kid(a.student_id))}</td><td style="text-align:left">${esc(bn(a.bill_id))}</td>
+          <td>${esc(a.kind)}</td><td>${naira(a.amount)}</td><td>${esc(a.status)}</td><td style="text-align:left">${esc(a.reason)}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">No adjustments yet.</td></tr>`}</tbody>
+      </table></div>
+    </div>`;
+  wireBody(onClickAll, onSubmitAll, onChangeAll);
+}
+
+async function viewRoles() {
+  if (!isAdmin()) {
+    $("bBody").innerHTML = `<div class="card">Only the administrator can manage staff roles.</div>`;
+    return;
+  }
+  const [people, links, families] = await Promise.all([
+    fetchAll((f, t) => sb.from("profiles").select("id, full_name, role").order("full_name").range(f, t)),
+    fetchAll((f, t) => sb.from("parent_families").select("parent_id, family_id").range(f, t)),
+    fetchAll((f, t) => sb.from("families").select("id, family_name").order("family_name").range(f, t))
+  ]);
+  $("bBody").innerHTML = `
+    <div class="card">
+      <h2>Staff roles</h2>
+      <p class="muted">Administrator: everything. Bursar: bills and payments. Viewer: read only. Parent: only the families linked below. Instructor: attendance only.</p>
+      <div class="tablewrap"><table>
+        <thead><tr><th style="text-align:left">Name</th><th>Role</th><th></th></tr></thead>
+        <tbody>${people.map(p => `
+          <tr>
+            <td style="text-align:left">${esc(p.full_name)} ${p.id === profile.id ? `<span class="tag">you</span>` : ""}</td>
+            <td><select data-role-for="${p.id}" ${p.id === profile.id ? "disabled" : ""}>${ROLES.map(r => `<option value="${r}" ${r === p.role ? "selected" : ""}>${r}</option>`).join("")}</select></td>
+            <td><button class="btn2 btn-sm" data-act="save-role" data-id="${p.id}" ${p.id === profile.id ? "disabled" : ""}>Save</button></td>
+          </tr>`).join("")}</tbody>
+      </table></div>
+    </div>
+    <div class="card">
+      <h2>Link a parent to families</h2>
+      <p class="muted">A parent sees only the families linked here.</p>
+      <div class="row">
+        <label>Parent<select id="lpParent">${people.filter(p => p.role === "parent").map(p => `<option value="${p.id}">${esc(p.full_name)}</option>`).join("") || `<option value="">No parent accounts yet</option>`}</select></label>
+        <label>Family<select id="lpFam">${families.map(f => `<option value="${f.id}">${esc(f.family_name)}</option>`).join("")}</select></label>
+        <button class="btn" data-act="link-parent">Link</button>
+      </div>
+      <div class="tablewrap"><table>
+        <thead><tr><th style="text-align:left">Parent</th><th style="text-align:left">Family</th><th></th></tr></thead>
+        <tbody>${links.map(l => `
+          <tr>
+            <td style="text-align:left">${esc(people.find(p => p.id === l.parent_id)?.full_name || "")}</td>
+            <td style="text-align:left">${esc(families.find(f => f.id === l.family_id)?.family_name || "")}</td>
+            <td><button class="btn3 btn-sm" data-act="unlink" data-p="${l.parent_id}" data-f="${l.family_id}">Remove</button></td>
+          </tr>`).join("") || `<tr><td colspan="3" class="muted">No links yet.</td></tr>`}</tbody>
+      </table></div>
+    </div>`;
+  wireBody(onClickAll, onSubmitAll, onChangeAll);
+}
+
+async function onClickAll(e) {
+  const b = e.target.closest("[data-act]");
+  if (!b || !PAY_ACTS.includes(b.dataset.act)) return onClick(e);
+  const a = b.dataset.act, id = b.dataset.id;
+  try {
+    if (a === "print-rcpt") return printReceipt(id);
+    if (a === "copy-rcpt") return copyReceipt(id);
+    if (a === "reverse-pay") return reversePayment(id);
+    if (a === "decide-adj") {
+      const { error } = await sb.from("adjustments").update({ status: b.dataset.val }).eq("id", id);
+      if (error) throw error;
+      toast(`Adjustment ${b.dataset.val}.`);
+      return renderBills();
+    }
+    if (a === "save-role") {
+      const role = document.querySelector(`[data-role-for="${id}"]`).value;
+      const { error } = await sb.from("profiles").update({ role }).eq("id", id);
+      if (error) throw error;
+      toast("Role saved.");
+      return renderBills();
+    }
+    if (a === "link-parent") {
+      const parent = $("lpParent").value;
+      if (!parent) return toast("No parent accounts yet. Ask the parent to sign up first.");
+      const { error } = await sb.from("parent_families").insert({ parent_id: parent, family_id: $("lpFam").value });
+      if (error) throw error;
+      toast("Parent linked.");
+      return renderBills();
+    }
+    if (a === "unlink") {
+      const { error } = await sb.from("parent_families").delete().eq("parent_id", b.dataset.p).eq("family_id", b.dataset.f);
+      if (error) throw error;
+      toast("Link removed.");
+      return renderBills();
+    }
+  } catch (err) {
+    toast(err.message || "Something went wrong.");
+  }
+}
+
+async function onSubmitAll(e) {
+  if (e.target.id !== "payForm") return onSubmit(e);
+  e.preventDefault();
+  try {
+    const fam = $("pyFam").value, amt = Number($("pyAmt").value);
+    if (!fam) return toast("Choose a family.");
+    if (!(amt > 0)) return toast("Enter an amount above zero.");
+    const { error } = await sb.rpc("record_payment", {
+      p_family: fam,
+      p_amount: amt,
+      p_method: $("pyMeth").value,
+      p_reference: $("pyRef").value.trim() || null,
+      p_paid_on: $("pyDate").value || null,
+      p_student: $("pyStu").value || null
+    });
+    if (error) throw error;
+    toast("Payment recorded. Tap Print in the list to see the receipt.");
+    return renderBills();
+  } catch (err) {
+    toast(err.message || "Something went wrong.");
+  }
+}
+
+async function onChangeAll(e) {
+  if (e.target.id === "pyFam") {
+    const fam = e.target.value;
+    const { data } = fam ? await sb.from("students").select("id, full_name").eq("family_id", fam).order("full_name") : { data: [] };
+    $("pyStu").innerHTML = `<option value="">Oldest unpaid bill (automatic)</option>` +
+      (data || []).map(s => `<option value="${s.id}">${esc(s.full_name)}</option>`).join("");
+    return;
+  }
+  return onChange(e);
 }
