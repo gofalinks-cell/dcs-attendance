@@ -470,7 +470,3 @@ async function copyStatement(familyId) {
   }
 }
 
-// Placeholders for part 2
-async function viewPayments() { $("bBody").innerHTML = `<div class="card"><p class="muted">Payments are added in part 2.</p></div>`; }
-async function viewAdjustments() { $("bBody").innerHTML = `<div class="card"><p class="muted">Adjustments are added in part 2.</p></div>`; }
-async function viewRoles() { $("bBody").innerHTML = `<div class="card"><p class="muted">Staff roles are added in part 2.</p></div>`; }
