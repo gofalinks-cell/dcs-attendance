@@ -469,4 +469,163 @@ async function copyStatement(familyId) {
     window.prompt("Copy this statement:", text);
   }
 }
+// ---------- Payments and receipts (Phase 3, part 2) ----------
+const METHODS = ["cash", "transfer", "pos", "online"];
+const PAY_ACTS = ["print-rcpt", "copy-rcpt", "reverse-pay", "decide-adj", "save-role", "link-parent", "unlink"];
+const LOGO_URL = "https://gofalinks-cell.github.io/dcs-attendance/logo.png";
 
+async function viewPayments() {
+  const [families, students, bills, payments, receipts] = await Promise.all([
+    fetchAll((f, t) => sb.from("families").select("id, family_name").order("family_name").range(f, t)),
+    fetchAll((f, t) => sb.from("students").select("id, full_name, family_id").order("full_name").range(f, t)),
+    fetchAll((f, t) => sb.from("bills").select("id, bill_no").range(f, t)),
+    fetchAll((f, t) => sb.from("payments").select("id, family_id, student_id, amount, method, reference, paid_on, reversed_payment_id, created_at").order("created_at", { ascending: false }).range(f, t)),
+    fetchAll((f, t) => sb.from("receipts").select("payment_id, receipt_no").range(f, t))
+  ]);
+  const famName = id => families.find(f => f.id === id)?.family_name || "";
+  const kidName = id => students.find(s => s.id === id)?.full_name || "";
+  const rcptNo = new Map(receipts.map(r => [r.payment_id, r.receipt_no]));
+  const reversed = new Set(payments.filter(p => p.reversed_payment_id).map(p => p.reversed_payment_id));
+  const positives = payments.filter(p => p.amount > 0);
+  const net = payments.reduce((s, p) => s + Number(p.amount), 0);
+
+  $("bBody").innerHTML = `
+    <div class="stats">
+      <div class="stat s3"><b>${naira(net)}</b><span>Net received (all time)</span></div>
+      <div class="stat s1"><b>${positives.length}</b><span>Receipts issued</span></div>
+      <div class="stat s4"><b>${reversed.size}</b><span>Reversed</span></div>
+    </div>
+    ${canWrite() ? `
+    <div class="card">
+      <h2>Record a payment</h2>
+      <p class="muted">Money is applied to the oldest unpaid bill first. Choose a child to apply it to that child's bills instead.</p>
+      <form id="payForm" class="grid2">
+        <label>Family *<select id="pyFam" required><option value="">Choose a family</option>${families.map(f => `<option value="${f.id}">${esc(f.family_name)}</option>`).join("")}</select></label>
+        <label>Child<select id="pyStu"><option value="">Oldest unpaid bill (automatic)</option></select></label>
+        <label>Amount (₦) *<input id="pyAmt" type="number" min="1" step="0.01" required></label>
+        <label>Method *<select id="pyMeth">${METHODS.map(m => `<option value="${m}">${m.toUpperCase()}</option>`).join("")}</select></label>
+        <label>Reference<input id="pyRef" placeholder="Bank ref, POS slip or cash note"></label>
+        <label>Date paid<input id="pyDate" type="date" value="${new Date().toISOString().slice(0, 10)}"></label>
+        <div class="row" style="grid-column:1/-1"><button class="btn" type="submit">Record payment</button></div>
+      </form>
+    </div>` : ""}
+    <div class="card">
+      <h2>Receipts</h2>
+      <div class="tablewrap"><table>
+        <thead><tr><th style="text-align:left">Receipt</th><th style="text-align:left">Family</th><th style="text-align:left">Child</th><th>Date</th><th>Method</th><th>Amount</th><th></th><th></th></tr></thead>
+        <tbody>${positives.map(p => `
+          <tr>
+            <td style="text-align:left">${esc(rcptNo.get(p.id) || "")}</td>
+            <td style="text-align:left">${esc(famName(p.family_id))}</td>
+            <td style="text-align:left">${esc(kidName(p.student_id))}</td>
+            <td>${esc(p.paid_on)}</td>
+            <td>${esc((p.method || "").toUpperCase())}</td>
+            <td>${naira(p.amount)}</td>
+            <td>${reversed.has(p.id) ? `<span class="badge lock">reversed</span>` : ""}</td>
+            <td style="white-space:nowrap">
+              <button class="btn2 btn-sm" data-act="print-rcpt" data-id="${p.id}">Print</button>
+              <button class="btn2 btn-sm" data-act="copy-rcpt" data-id="${p.id}">WhatsApp text</button>
+              ${isAdmin() && !reversed.has(p.id) ? `<button class="btn3 btn-sm" data-act="reverse-pay" data-id="${p.id}">Reverse</button>` : ""}
+            </td>
+          </tr>`).join("") || `<tr><td colspan="8" class="muted">No payments recorded yet.</td></tr>`}</tbody>
+      </table></div>
+      <p class="muted" style="margin-top:8px">A reversal keeps the original payment on record and adds a negative entry. Receipts are never deleted.</p>
+    </div>`;
+  wireBody(onClickAll, onSubmitAll, onChangeAll);
+}
+
+// Gathers everything a receipt needs
+async function receiptData(p) {
+  const [{ data: fam }, { data: st }, { data: rc }, { data: bal }] = await Promise.all([
+    sb.from("families").select("family_name").eq("id", p.family_id).maybeSingle(),
+    sb.from("students").select("full_name").eq("id", p.student_id).maybeSingle(),
+    sb.from("receipts").select("receipt_no").eq("payment_id", p.id).maybeSingle(),
+    sb.from("family_balances").select("balance_due, credit").eq("family_id", p.family_id).maybeSingle()
+  ]);
+  const allocs = await fetchAll((f, t) => sb.from("payment_allocations").select("student_id, bill_id, amount").eq("payment_id", p.id).range(f, t));
+  const billIds = [...new Set(allocs.map(a => a.bill_id))];
+  const kidIds = [...new Set(allocs.map(a => a.student_id))];
+  const bills2 = billIds.length ? await fetchAll((f, t) => sb.from("bills").select("id, bill_no").in("id", billIds).range(f, t)) : [];
+  const kids = kidIds.length ? await fetchAll((f, t) => sb.from("students").select("id, full_name").in("id", kidIds).range(f, t)) : [];
+  return {
+    p, fam: fam?.family_name || "", rcpt: rc?.receipt_no || "",
+    allocs, bills: bills2, kids,
+    due: Number(bal?.balance_due || 0), credit: Number(bal?.credit || 0)
+  };
+}
+
+function appliedRows(d) {
+  return d.allocs.map(a => ({
+    child: d.kids.find(k => k.id === a.student_id)?.full_name || "",
+    bill: d.bills.find(b => b.id === a.bill_id)?.bill_no || "",
+    amount: Number(a.amount)
+  }));
+}
+
+function receiptText(d) {
+  const rows = appliedRows(d);
+  const applied = rows.length
+    ? rows.map(r => `• ${r.child}, ${r.bill}: ${naira(r.amount)}`).join("\n")
+    : "• Kept as credit for the next bill";
+  return `DAYLIGHT COMPREHENSIVE SCHOOL\nPayment receipt ${d.rcpt}\n\nFamily: ${d.fam}\nDate: ${d.p.paid_on}\nMethod: ${(d.p.method || "").toUpperCase()}${d.p.reference ? " · Ref: " + d.p.reference : ""}\nAmount received: ${naira(d.p.amount)}\n\nApplied to:\n${applied}\n\nBalance due now: ${naira(d.due)}\nCredit on account: ${naira(d.credit)}\n\nThank you.`;
+}
+
+function receiptHTML(d) {
+  const rows = appliedRows(d).map(r => `<tr><td>${esc(r.child)}</td><td>${esc(r.bill)}</td><td>${naira(r.amount)}</td></tr>`).join("")
+    || `<tr><td colspan="3">Kept as credit for the next bill</td></tr>`;
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Receipt ${esc(d.rcpt)}</title>
+<style>
+body{font-family:Arial,sans-serif;max-width:620px;margin:24px auto;padding:0 16px;color:#17251d}
+.head{text-align:center;border-bottom:3px double #d6ad45;padding-bottom:10px}
+.head img{width:90px}
+h1{color:#064b2d;font-size:20px;margin:6px 0 0}
+table{width:100%;border-collapse:collapse;margin:12px 0}
+td,th{padding:8px;border-bottom:1px solid #e7e2d2;text-align:left}
+.big{font-size:20px;font-weight:bold;color:#064b2d}
+.foot{text-align:center;font-size:12px;color:#66736b;margin-top:18px}
+@media print{.noprint{display:none}}
+</style></head><body>
+<div class="head"><img src="${LOGO_URL}" alt=""><h1>DAYLIGHT COMPREHENSIVE SCHOOL</h1><div>Okanran-Itafin, Ogun State, Nigeria</div><h2>PAYMENT RECEIPT</h2></div>
+<p><b>Receipt No:</b> ${esc(d.rcpt)}<br><b>Date:</b> ${esc(d.p.paid_on)}<br><b>Family:</b> ${esc(d.fam)}<br><b>Method:</b> ${esc((d.p.method || "").toUpperCase())}${d.p.reference ? " · Ref: " + esc(d.p.reference) : ""}</p>
+<p class="big">Amount received: ${naira(d.p.amount)}</p>
+<table><tr><th>Child</th><th>Bill</th><th>Amount applied</th></tr>${rows}</table>
+<p><b>Balance due now:</b> ${naira(d.due)}<br><b>Credit on account:</b> ${naira(d.credit)}</p>
+<p class="foot">Thank you. Keep this receipt.</p>
+<button class="noprint" onclick="window.print()">Print</button>
+</body></html>`;
+}
+
+async function loadReceipt(id) {
+  const { data: p, error } = await sb.from("payments").select("*").eq("id", id).single();
+  if (error) throw error;
+  return receiptData(p);
+}
+
+async function printReceipt(id) {
+  const d = await loadReceipt(id);
+  const w = window.open("", "_blank");
+  if (!w) return toast("Allow pop-ups for this site, then try again.");
+  w.document.open();
+  w.document.write(receiptHTML(d));
+  w.document.close();
+}
+
+async function copyReceipt(id) {
+  const text = receiptText(await loadReceipt(id));
+  try {
+    await navigator.clipboard.writeText(text);
+    toast("Receipt text copied. Paste it into WhatsApp.");
+  } catch (e) {
+    window.prompt("Copy this receipt:", text);
+  }
+}
+
+async function reversePayment(id) {
+  const reason = (prompt("Reason for reversing this payment (at least 5 characters):") || "").trim();
+  if (reason.length < 5) return toast("A reason of at least 5 characters is needed.");
+  if (!confirm("Reverse this payment? The original stays on record and a reversal entry is added.")) return;
+  const { error } = await sb.rpc("reverse_payment", { p_payment: id, p_reason: reason });
+  if (error) throw error;
+  toast("Payment reversed.");
+  return renderBills();
+}
